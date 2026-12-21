@@ -43,6 +43,7 @@ and dumps the same before and after the merge.
 | Tag | Date | What changed |
 |---|---|---|
 | `v1.41.0-int.1` | 2026-12-20 | First tag of `integration`: `pc26_3-combined` (`a96fd70`, Java) and `bedrock-combined` (`51132c7`, Bedrock) in one. The Bedrock branch already held the Java one |
+| `v1.41.0-int.2` | 2026-12-21 | Minecraft 26.4 chunks (#353). The pull request starts from upstream `master`, so #345 and #349 come with it: #349 puts sky and block light in the right byte order on every Java version |
 
 ## Working Here
 
