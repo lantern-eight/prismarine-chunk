@@ -13,16 +13,11 @@ module.exports = (Block, mcData) => {
   // 1.21.5+ writes no size prefix before chunk containers, it's computed dynamically to save 1 byte
   const noSizePrefix = mcData.version['>=']('1.21.5')
   const hasFluidCount = mcData.version['>=']('26.1')
-  // 26.3+ (protocol 777): the light-mask BIT_SET codec switched from a
-  // varint-count-of-longs encoding to a varint-count-of-raw-bytes encoding.
-  // Found live-testing against a 26.3 Realm: loadParsedLight threw
-  // "The first argument must be of type string or an instance of Buffer...
-  // Received undefined" because the sky/block light mask arrays minecraft-data
-  // decoded (now byte arrays, per the corresponding pc-26.3-support
-  // minecraft-data schema fix) were being fed through fromLongArray, which
-  // interpreted them as ~8x fewer/wrong bits than the real mask - confirmed
-  // by decompiling ByteBufCodecs.BIT_SET from the official 26.3 server jar.
-  const lightMasksAreByteArrays = mcData.version['>=']('26.3')
+  // ByteBufCodecs.BIT_SET uses little-endian bytes starting at protocol 777.
+  const lightMasksAreByteArrays = mcData.version.version >= 777
+  const perBlockBiomes = mcData.version.version >= 778
+  const biomeLayout = BiomeSection.layout(perBlockBiomes)
+  const biomePosition = perBlockBiomes ? toSectionPos : toBiomePos
   const ChunkSection = require('../common/PaletteChunkSection')(Block)
   return class ChunkColumn extends CommonChunkColumn {
     static get section () { return ChunkSection }
@@ -38,7 +33,7 @@ module.exports = (Block, mcData) => {
         { length: this.numSections }, _ => new ChunkSection({ noSizePrefix, hasFluidCount, maxBitsPerBlock: this.maxBitsPerBlock })
       )
       this.biomes = options?.biomes ?? Array.from(
-        { length: this.numSections }, _ => new BiomeSection({ noSizePrefix })
+        { length: this.numSections }, _ => new BiomeSection({ noSizePrefix, layout: biomeLayout, maxBitsPerBiome: this.maxBitsPerBiome })
       )
 
       this.skyLightMask = options?.skyLightMask ?? new BitArray({
@@ -94,7 +89,7 @@ module.exports = (Block, mcData) => {
         minY: parsed.minY,
 
         sections: parsed.sections.map(s => ChunkSection.fromJson(s)),
-        biomes: parsed.biomes.map(s => BiomeSection.fromJson(s)),
+        biomes: parsed.biomes.map(s => BiomeSection.fromJson(s, biomeLayout)),
         blockEntities: parsed.blockEntities,
 
         skyLightMask: BitArray.fromLongArray(parsed.skyLightMask, 1),
@@ -178,7 +173,7 @@ module.exports = (Block, mcData) => {
 
     getBiome (pos) {
       const biome = this.biomes[(pos.y - this.minY) >> 4]
-      return biome ? biome.get(toBiomePos(pos, this.minY)) : 0
+      return biome ? biome.get(biomePosition(pos, this.minY)) : 0
     }
 
     setBlockType (pos, id) {
@@ -237,7 +232,7 @@ module.exports = (Block, mcData) => {
 
     setBiome (pos, biomeId) {
       const biome = this.biomes[(pos.y - this.minY) >> 4]
-      if (biome) { biome.set(toBiomePos(pos, this.minY), biomeId) }
+      if (biome) { biome.set(biomePosition(pos, this.minY), biomeId) }
     }
 
     getMask () {
@@ -254,6 +249,8 @@ module.exports = (Block, mcData) => {
     }
 
     loadBiomes (biomes) {
+      const reader = SmartBuffer.fromBuffer(biomes)
+      this.biomes = Array.from({ length: this.numSections }, () => BiomeSection.read(reader, this.maxBitsPerBiome, noSizePrefix, biomeLayout))
     }
 
     dumpBiomes (biomes) {
@@ -264,15 +261,15 @@ module.exports = (Block, mcData) => {
       const reader = SmartBuffer.fromBuffer(data)
       for (let i = 0; i < this.numSections; ++i) {
         this.sections[i] = ChunkSection.read(reader, this.maxBitsPerBlock, noSizePrefix, hasFluidCount)
-        this.biomes[i] = BiomeSection.read(reader, this.maxBitsPerBiome, noSizePrefix)
+        this.biomes[i] = BiomeSection.read(reader, this.maxBitsPerBiome, noSizePrefix, biomeLayout)
       }
     }
 
     loadParsedLight (skyLight, blockLight, skyLightMask, blockLightMask, emptySkyLightMask, emptyBlockLightMask) {
       function readSection (sections, data, lightMask, pLightMask, emptyMask, pEmptyMask) {
         let currentSectionIndex = 0
-        const incomingLightMask = lightMasksAreByteArrays ? BitArray.fromByteArray(pLightMask, 1) : BitArray.fromLongArray(pLightMask, 1)
-        const incomingEmptyMask = lightMasksAreByteArrays ? BitArray.fromByteArray(pEmptyMask, 1) : BitArray.fromLongArray(pEmptyMask, 1)
+        const incomingLightMask = lightMasksAreByteArrays ? BitArray.fromByteArray(pLightMask) : BitArray.fromLongArray(pLightMask, 1)
+        const incomingEmptyMask = lightMasksAreByteArrays ? BitArray.fromByteArray(pEmptyMask) : BitArray.fromLongArray(pEmptyMask, 1)
 
         for (let y = 0; y < sections.length; y++) {
           const isEmpty = incomingEmptyMask.get(y)
@@ -289,7 +286,7 @@ module.exports = (Block, mcData) => {
 
           if (!isEmpty) {
             const sectionReader = Buffer.from(data[currentSectionIndex++])
-            bitArray.readBuffer(SmartBuffer.fromBuffer(sectionReader))
+            bitArray.readLightBuffer(SmartBuffer.fromBuffer(sectionReader))
           }
         }
       }
@@ -336,6 +333,8 @@ module.exports = (Block, mcData) => {
       })
 
       this.biomes[y + minCY] = BiomeSection.fromLocalPalette({
+        layout: biomeLayout,
+        maxBitsPerBiome: this.maxBitsPerBiome,
         noSizePrefix,
         data: BitArray.fromLongArray(biomes.data || {}, biomes.bitsPerBiome),
         palette: biomes.palette
@@ -354,7 +353,7 @@ module.exports = (Block, mcData) => {
       this.skyLightSections.forEach((section, index) => {
         if (section !== null && this.skyLightMask.get(index)) {
           const smartBuffer = new SmartBuffer()
-          section.writeBuffer(smartBuffer)
+          section.writeLightBuffer(smartBuffer)
           skyLight.push(Uint8Array.from(smartBuffer.toBuffer()))
         }
       })
@@ -362,7 +361,7 @@ module.exports = (Block, mcData) => {
       this.blockLightSections.forEach((section, index) => {
         if (section !== null && this.blockLightMask.get(index)) {
           const smartBuffer = new SmartBuffer()
-          section.writeBuffer(smartBuffer)
+          section.writeLightBuffer(smartBuffer)
           blockLight.push(Uint8Array.from(smartBuffer.toBuffer()))
         }
       })

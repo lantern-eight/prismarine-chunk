@@ -2,12 +2,14 @@
 
 `lantern-eight/prismarine-chunk` is a fork of [PrismarineJS/prismarine-chunk](https://github.com/PrismarineJS/prismarine-chunk)
 kept for the [Mindcraft-CE Fair-Play Integration Fork](https://github.com/lantern-eight/mindcraft-ce), a Minecraft AI
-player for Java and Bedrock Edition. It carries work that isn't in an upstream release yet: Minecraft 26.2 and 26.3
-chunks, and Bedrock 1.26 chunks with hashed block ids. Mindcraft installs it from a tag of the `integration` branch.
+player for Java and Bedrock Edition. It carries work that isn't in an upstream release yet: Minecraft 26.2, 26.3
+and 26.4 chunks, and Bedrock 1.26 chunks with hashed block ids. Mindcraft installs it from a tag of the `integration` branch.
 
-It is built on upstream `master` at `a08dc2c` (release 1.41.0 and CI changes), where suisarbre's 26.3 pull request
-starts. The three Bedrock pull requests are merged on top of that. Nothing of ours is on it. Upstream `master` has
-moved since (#345, and #349, a light-level fix); taking it is a later merge, not part of the first tag.
+It is built on upstream `master` at `7fe2d54` (release 1.41.0, then #345 and #349, not released yet). The first
+tag was on `a08dc2c`, where suisarbre's 26.3 pull request starts; the 26.4 pull request starts from `7fe2d54`, so
+merging it brought the two commits between. One of them changes what every Java bot reads: #349 fixes the byte
+order of sky and block light, which before was right only where a section's light was all one level. Nothing of
+ours is on this fork.
 
 ## Branches
 
@@ -22,12 +24,19 @@ moved since (#345, and #349, a light-level fix); taking it is a later merge, not
 | Change | From | Upstream | Edition | Leaves when |
 |---|---|---|---|---|
 | Maps 26.2 and 26.3 to the right chunk code, and reads and writes 26.3's light-section masks as byte arrays (from @DallasCarraher's [#334](https://github.com/PrismarineJS/prismarine-chunk/pull/334), open) | @suisarbre's PR, head `a96fd70` | [#347](https://github.com/PrismarineJS/prismarine-chunk/pull/347) open | Java | A release maps 26.3 |
+| Reads 26.4 chunks: biomes stored for every block where they were stored for every 4x4x4 cell (protocol 778 on), the standalone biome update, and light masks written back as bytes without trailing zeros | @NextdoorPsycho's PR, head `1396cfd` | [#353](https://github.com/PrismarineJS/prismarine-chunk/pull/353) open | Java | A release has #353 |
 | Decodes Bedrock 1.17.30 and later sub-chunks with the version-9 decoder, so an all-air (zero-bit) palette no longer eats the biome bytes after it | @Pix3lPirat3's PR, merged at `3a8c8c4` (same tree as its head `2007b26`) | [#335](https://github.com/PrismarineJS/prismarine-chunk/pull/335) open | Bedrock | A release has #335 |
 | Resolves hashed state ids when one block is written into a sub-chunk, where every placed or broken block threw before, and keeps each state's NBT so the palette round-trips | @Pix3lPirat3's PR, merged at `70ab90c` (same tree as its head `9556fed`) | [#337](https://github.com/PrismarineJS/prismarine-chunk/pull/337) open | Bedrock | A release has #337 |
 | Reads Bedrock 1.26 chunks, with the same code as 1.18 to 1.21; before, a 1.26 registry had no chunk code at all | @Pix3lPirat3's PR, merged at `02b4a4c` (same tree as its head `e6d587e`) | [#338](https://github.com/PrismarineJS/prismarine-chunk/pull/338) open | Bedrock | A release has #338 |
 
 The three Bedrock merges conflicted only in `test/bedrock.test.js`, where each adds a test in the same place; all
-are kept. They change Bedrock code only, so a Java bot reads chunks as it did on `a96fd70`.
+are kept. They change Bedrock code only.
+
+#353 and #347 both read 26.3's light masks as bytes, each in its own words. Where they met (`src/pc/1.18/ChunkColumn.js`,
+`src/pc/common/BitArrayNoSpan.js`, the version table in `src/index.js`) #353's form is kept: it does the same for
+26.3 (it asks for protocol 777 or later, which is 26.3), and it writes a mask back as a `Buffer`, which is what the
+packet's `ByteArray` field takes, where #347 wrote a plain array. A 26.3 column given the same light and masks reads
+and dumps the same before and after the merge.
 
 ## Releases
 
@@ -49,6 +58,11 @@ are kept. They change Bedrock code only, so a Java bot reads chunks as it did on
   under Releases, push the branch and the tag, then point Mindcraft's `package.json` at the tag.
 - **Testing:** `npm install`, then `npm test` (`standard`, then mocha). Everything runs offline. Before the
   first tag: 331 passing at `a96fd70` (the Java branch), 339 at `51132c7` (with the Bedrock pull requests),
-  none failing.
+  none failing. `test/versions.js` stops at 26.1, so the suite doesn't run 26.2 to 26.4 by itself, and
+  `test/light26.js` needs 26.4's data, which no npm release has: test with this project's forks of
+  minecraft-data, prismarine-registry and prismarine-block copied into `node_modules`. With them,
+  `v1.41.0-int.1` has 338 passing and 1 failing: `bedrock.test.js`'s "a known block hash resolves to its internal
+  state id" expects the hash and the internal id to differ, and on the registry fork they are the same number.
+  With #353: 370 passing, the same 1 failing; and 436 with 26.2, 26.3 and 26.4 added to `test/versions.js`.
 
 The system across all the forks is described in Mindcraft's `docs/library-forks.md`.
