@@ -62,8 +62,8 @@ and dumps the same before and after the merge.
   none failing. `test/versions.js` stops at 26.1, so the suite doesn't run 26.2 to 26.4 by itself, and
   `test/light26.js` needs 26.4's data, which no npm release has: test with this project's forks of
   minecraft-data, prismarine-registry and prismarine-block copied into `node_modules`. With them,
-  `v1.41.0-int.1` has 338 passing and 1 failing: `bedrock.test.js`'s "a known block hash resolves to its internal
-  state id" expects the hash and the internal id to differ, and on the registry fork they are the same number.
-  With #353: 370 passing, the same 1 failing; and 436 with 26.2, 26.3 and 26.4 added to `test/versions.js`.
+  371 pass and none fail; and 66 more with 26.2, 26.3 and 26.4 added to `test/versions.js`. One failed until 2026-12-22:
+  it asked a block's hash and its internal state id to differ, and on the registry fork they are the same number
+  (`take/current-block-ids-in-tests`).
 
 The system across all the forks is described in Mindcraft's `docs/library-forks.md`.
