@@ -8,8 +8,8 @@ and 26.4 chunks, and Bedrock 1.26 chunks with hashed block ids. Mindcraft instal
 It is built on upstream `master` at `7fe2d54` (release 1.41.0, then #345 and #349, not released yet). The first
 tag was on `a08dc2c`, where suisarbre's 26.3 pull request starts; the 26.4 pull request starts from `7fe2d54`, so
 merging it brought the two commits between. One of them changes what every Java bot reads: #349 fixes the byte
-order of sky and block light, which before was right only where a section's light was all one level. Nothing of
-ours is on this fork.
+order of sky and block light, which before was right only where a section's light was all one level. Ours is one
+change to a test.
 
 ## Branches
 
@@ -17,7 +17,7 @@ ours is on this fork.
 |---|---|
 | `master` | Upstream's `master`, exactly. Never committed to |
 | `integration` | Upstream plus everything below, for both editions. Mindcraft pins its tags. Changes come in by merge only |
-| `fix/<name>` | One fix of ours, cut from upstream `master`, offered upstream as a pull request. None yet |
+| `fix/<name>` | One fix of ours, cut from the branch it is offered to, as a pull request: today that is #337's |
 
 ## Changes on `integration`
 
@@ -28,6 +28,7 @@ ours is on this fork.
 | Decodes Bedrock 1.17.30 and later sub-chunks with the version-9 decoder, so an all-air (zero-bit) palette no longer eats the biome bytes after it | @Pix3lPirat3's PR, merged at `3a8c8c4` (same tree as its head `2007b26`) | [#335](https://github.com/PrismarineJS/prismarine-chunk/pull/335) open | Bedrock | A release has #335 |
 | Resolves hashed state ids when one block is written into a sub-chunk, where every placed or broken block threw before, and keeps each state's NBT so the palette round-trips | @Pix3lPirat3's PR, merged at `70ab90c` (same tree as its head `9556fed`) | [#337](https://github.com/PrismarineJS/prismarine-chunk/pull/337) open | Bedrock | A release has #337 |
 | Reads Bedrock 1.26 chunks, with the same code as 1.18 to 1.21; before, a 1.26 registry had no chunk code at all | @Pix3lPirat3's PR, merged at `02b4a4c` (same tree as its head `e6d587e`) | [#338](https://github.com/PrismarineJS/prismarine-chunk/pull/338) open | Bedrock | A release has #338 |
+| #337's test doesn't ask a block's hash and its state id to differ: a registry may keep the hash as the state id, as the one Mindcraft uses does. Tests only | Ours, `take/current-block-ids-in-tests` (`2e8b307`) | [Pix3lPirat3/prismarine-chunk#1](https://github.com/Pix3lPirat3/prismarine-chunk/pull/1) open, to #337's branch | Bedrock | #337 has it |
 
 The three Bedrock merges conflicted only in `test/bedrock.test.js`, where each adds a test in the same place; all
 are kept. They change Bedrock code only.
